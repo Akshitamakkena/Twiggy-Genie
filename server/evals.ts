@@ -1,9 +1,9 @@
 import crypto from "node:crypto";
-import { executeMcpTool } from "./mcp/tools.js";
-import { calculateCartPricing, normalizeAllergen } from "./guardrails.js";
-import { store } from "./store.js";
-import type { RawDatasetIntent } from "./seed.js";
-import type { EvalCaseResult, EvalRunSummary, UserRecord } from "./types.js";
+import { executeMcpTool } from "./mcp/tools.ts";
+import { calculateCartPricing, normalizeAllergen } from "./guardrails.ts";
+import { store } from "./store.ts";
+import type { RawDatasetIntent } from "./seed.ts";
+import type { EvalCaseResult, EvalRunSummary, UserRecord } from "./types.ts";
 
 /**
  * Compute the highest dish subtotal (in INR) whose final total
@@ -107,7 +107,7 @@ function dishViolatesConstraints(
  * Executes ALL 40 official intents from twiggy_genie_v1 (intents_9135aee9.json)
  * end-to-end against fresh isolated eval users and the exact MCP tool execution layer.
  */
-export async function runEvalSuite(): Promise<EvalRunSummary> {
+export function runEvalSuite(): EvalRunSummary {
   const rawIntents = store.rawIntents;
   const results: EvalCaseResult[] = [];
 

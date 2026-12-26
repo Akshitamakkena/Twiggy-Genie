@@ -1,0 +1,17 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+[build]
+  command = "bun run build:client"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+  BUN_VERSION = "1.3.12"
+
+[dev]
+  command = "bun run dev:client"
+  targetPort = 5173
+  publish = "dist"
+
+[server.scale]
+  max = 1

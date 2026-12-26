@@ -1,7 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
-import { MCP_TOOL_DEFINITIONS, executeMcpTool } from "./mcp/tools.js";
-import { store } from "./store.js";
-import type { ToolTraceEntry, UserRecord } from "./types.js";
+import { MCP_TOOL_DEFINITIONS, executeMcpTool } from "./mcp/tools.ts";
+import { store } from "./store.ts";
+import type { ToolTraceEntry, UserRecord } from "./types.ts";
 
 const MODEL_NAME = "gemini-helium";
 const MAX_TOOL_ROUNDS = 6;
@@ -94,10 +94,12 @@ export async function runGenieChatTurn(params: {
   const { user, message, emitter } = params;
   const ai = getGeminiClient();
   const tools = getGeminiTools();
-  const systemInstruction = buildSystemInstruction(user);
+  const { systemInstruction, currentCart } = await store.run(() => ({
+    systemInstruction: buildSystemInstruction(user),
+    currentCart: store.getCart(user.id),
+  }));
 
   const history = sessionHistories.get(user.id) ?? [];
-  const currentCart = store.getCart(user.id);
   const cartContext =
     currentCart.items.length > 0
       ? `\n[Current Cart Snapshot: ${currentCart.items.map((i) => `${i.dishName} (dishId=${i.dishId}, restId=${i.restaurantId}, qty=${i.quantity}, ₹${i.unitPrice})`).join("; ")}]`
@@ -151,7 +153,7 @@ export async function runGenieChatTurn(params: {
       emitter.send("tool_start", { id: traceId, toolName, args });
 
       const t0 = Date.now();
-      const result = executeMcpTool(toolName, args, user, { simulateOrderLifecycle: true });
+      const result = await store.run(() => executeMcpTool(toolName, args, user, { simulateOrderLifecycle: true }));
       const durationMs = Date.now() - t0;
 
       const traceEntry: ToolTraceEntry = {
@@ -167,7 +169,7 @@ export async function runGenieChatTurn(params: {
       emitter.send("tool_end", { ...traceEntry });
 
       if (toolName === "add_to_cart" || toolName === "place_order") {
-        const updatedCart = store.getCart(user.id);
+        const updatedCart = await store.run(() => store.getCart(user.id));
         emitter.send("cart_update", { cart: updatedCart });
       }
       if (toolName === "preview_order" && result.ok && result.data) {

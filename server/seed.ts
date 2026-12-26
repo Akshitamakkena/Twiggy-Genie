@@ -1,6 +1,7 @@
-import fs from "node:fs";
-import path from "node:path";
-import type { CityName, DietType, Dish, EvalIntent, Restaurant } from "./types.js";
+import restaurantsData from "../public/assets/aistudio/restaurants_4b5456c2.json" with { type: "json" };
+import dishesData from "../public/assets/aistudio/dishes_c83e1dea.json" with { type: "json" };
+import intentsData from "../public/assets/aistudio/intents_9135aee9.json" with { type: "json" };
+import type { CityName, DietType, Dish, EvalIntent, Restaurant } from "./types.ts";
 
 export const CITY_CENTERS: Record<CityName, { lat: number; lng: number; areas: string[] }> = {
   Bengaluru: {
@@ -145,14 +146,9 @@ function estimatePriceForTwo(priceBand: number): number {
 }
 
 export function buildSeedDataset(): SeededDataset {
-  const dataDir = path.resolve(process.cwd(), "public", "assets", "aistudio");
-  const restPath = path.join(dataDir, "restaurants_4b5456c2.json");
-  const dishPath = path.join(dataDir, "dishes_c83e1dea.json");
-  const intentPath = path.join(dataDir, "intents_9135aee9.json");
-
-  const rawRestaurants = JSON.parse(fs.readFileSync(restPath, "utf-8")) as RawRestaurant[];
-  const rawDishes = JSON.parse(fs.readFileSync(dishPath, "utf-8")) as RawDish[];
-  const rawIntents = JSON.parse(fs.readFileSync(intentPath, "utf-8")) as RawDatasetIntent[];
+  const rawRestaurants = restaurantsData as RawRestaurant[];
+  const rawDishes = dishesData as RawDish[];
+  const rawIntents = intentsData as RawDatasetIntent[];
 
   const prepSumByRest = new Map<string, { sum: number; count: number }>();
   for (const d of rawDishes) {

@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import type { CartItem, DietType, Dish, Restaurant, UserLocation, UserRecord } from "./types.js";
+import type { CartItem, DietType, Dish, Restaurant, UserLocation, UserRecord } from "./types.ts";
 
 export const HIGH_VALUE_THRESHOLD_INR = 2000;
 export const CONFIRMATION_TTL_MS = 10 * 60 * 1000; // 10 minutes

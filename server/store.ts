@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { CITY_CENTERS, buildSeedDataset, type RawDatasetIntent } from "./seed.js";
+import { CITY_CENTERS, buildSeedDataset, type RawDatasetIntent } from "./seed.ts";
 import type {
   Cart,
   CityName,
@@ -15,19 +15,27 @@ import type {
   PublicUser,
   Restaurant,
   UserRecord,
-} from "./types.js";
-import { normalizeAllergen } from "./guardrails.js";
+} from "./types.ts";
+import { normalizeAllergen } from "./guardrails.ts";
 
 const DATA_DIR = path.resolve(process.cwd(), "data");
 const STORE_FILE = path.join(DATA_DIR, "twiggy-store.json");
 
-interface PersistedState {
+export interface PersistedState {
   users: Record<string, UserRecord>;
   tokens: Record<string, string>; // sha256(token) -> userId
   carts: Record<string, Cart>;
   confirmations: Record<string, ConfirmationRecord>;
   orders: Record<string, Order>;
   latestEval: EvalRunSummary | null;
+}
+
+type StateTransaction = <T>(
+  action: (state: PersistedState) => { result: T; changed: boolean },
+) => Promise<T>;
+
+export function emptyState(): PersistedState {
+  return { users: {}, tokens: {}, carts: {}, confirmations: {}, orders: {}, latestEval: null };
 }
 
 export type OrderEventListener = (event: {
@@ -45,7 +53,9 @@ class TwiggyStore {
   public readonly evalIntents: EvalIntent[];
   public readonly rawIntents: RawDatasetIntent[];
 
-  private state: PersistedState;
+  private localState?: PersistedState;
+  private persist?: StateTransaction;
+  private active?: { state: PersistedState; changed: boolean; afterCommit: Array<() => void> };
   private saveTimer: NodeJS.Timeout | null = null;
   private orderTimers = new Map<string, NodeJS.Timeout[]>();
   private subscribers = new Map<string, Set<OrderEventListener>>();
@@ -64,8 +74,38 @@ class TwiggyStore {
     }
     this.evalIntents = seeded.evalIntents;
     this.rawIntents = seeded.rawIntents;
+  }
 
-    this.state = this.loadState();
+  public usePersistence(persist: StateTransaction): void {
+    this.persist = persist;
+  }
+
+  public async run<T>(action: () => T): Promise<T> {
+    if (!this.persist) return action();
+
+    const afterCommit: Array<() => void> = [];
+    const result = await this.persist((state) => {
+      const active = { state, changed: false, afterCommit };
+      this.active = active;
+      try {
+        return { result: action(), changed: active.changed };
+      } finally {
+        this.active = undefined;
+      }
+    });
+    for (const effect of afterCommit) effect();
+    return result;
+  }
+
+  private get state(): PersistedState {
+    if (this.active) return this.active.state;
+    if (this.persist) throw new Error("Store access requires a database transaction.");
+    return this.localState ??= this.loadState();
+  }
+
+  private afterCommit(effect: () => void): void {
+    if (this.active) this.active.afterCommit.push(effect);
+    else effect();
   }
 
   private loadState(): PersistedState {
@@ -85,17 +125,14 @@ class TwiggyStore {
     } catch {
       // Fall back to fresh store if file is unreadable
     }
-    return {
-      users: {},
-      tokens: {},
-      carts: {},
-      confirmations: {},
-      orders: {},
-      latestEval: null,
-    };
+    return emptyState();
   }
 
   private scheduleSave(): void {
+    if (this.active) {
+      this.active.changed = true;
+      return;
+    }
     if (this.saveTimer) return;
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
@@ -322,10 +359,10 @@ class TwiggyStore {
   public createOrder(order: Order, simulateLifecycle = true): Order {
     this.state.orders[order.id] = order;
     this.scheduleSave();
-    this.emitOrderEvent(order, "Order placed and sent to restaurant.");
-    if (simulateLifecycle) {
-      this.scheduleOrderLifecycle(order.id);
-    }
+    this.afterCommit(() => {
+      this.emitOrderEvent(order, "Order placed and sent to restaurant.");
+      if (simulateLifecycle) this.scheduleOrderLifecycle(order.id);
+    });
     return order;
   }
 
@@ -347,11 +384,11 @@ class TwiggyStore {
     order.status = status;
     order.updatedAt = now;
     order.timeline.push({ status, at: now, note });
-    if (status === "CANCELLED" || status === "DELIVERED") {
-      this.clearOrderTimers(orderId);
-    }
     this.scheduleSave();
-    this.emitOrderEvent(order, note);
+    this.afterCommit(() => {
+      if (status === "CANCELLED" || status === "DELIVERED") this.clearOrderTimers(orderId);
+      this.emitOrderEvent(order, note);
+    });
     return order;
   }
 
@@ -372,7 +409,9 @@ class TwiggyStore {
     ];
     const timers = steps.map((step) =>
       setTimeout(() => {
-        this.updateOrderStatus(orderId, step.status, step.note);
+        void this.run(() => this.updateOrderStatus(orderId, step.status, step.note)).catch(() => {
+          console.error("Could not advance a Twiggy Genie order.");
+        });
       }, step.delayMs)
     );
     this.orderTimers.set(orderId, timers);
