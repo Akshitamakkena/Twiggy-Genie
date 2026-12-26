@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
-import { store } from "../store.js";
-import { MCP_TOOL_DEFINITIONS, executeMcpTool } from "./tools.js";
+import { store } from "../store.ts";
+import { MCP_TOOL_DEFINITIONS, executeMcpTool } from "./tools.ts";
 
 const MCP_PROTOCOL_VERSION = "2025-03-26";
 
@@ -24,7 +24,7 @@ interface JsonRpcRequest {
  * tools/list, tools/call, ping) authenticated per user via Bearer token.
  * Compatible with Claude Desktop, Cursor, MCP Inspector, and automated eval clients.
  */
-export function handleMcpRequest(req: Request, res: Response): void {
+export async function handleMcpRequest(req: Request, res: Response): Promise<void> {
   // Handle CORS preflight safely for MCP Inspector (no wildcard on authenticated POST responses)
   const origin = req.headers.origin;
   if (origin) {
@@ -45,7 +45,7 @@ export function handleMcpRequest(req: Request, res: Response): void {
 
   // Authenticate bearer token on every MCP request
   const token = extractBearerToken(req);
-  const user = store.getUserByToken(token);
+  const user = token ? await store.run(() => store.getUserByToken(token)) : null;
   if (!user) {
     res.status(401).json({
       jsonrpc: "2.0",
@@ -69,7 +69,7 @@ export function handleMcpRequest(req: Request, res: Response): void {
       const keepAlive = setInterval(() => {
         res.write(": ping\n\n");
       }, 15_000);
-      req.on("close", () => clearInterval(keepAlive));
+      res.on("close", () => clearInterval(keepAlive));
       return;
     }
     res.status(200).json({
@@ -164,7 +164,7 @@ export function handleMcpRequest(req: Request, res: Response): void {
           break;
         }
 
-        const outcome = executeMcpTool(toolName, toolArgs, user);
+        const outcome = await store.run(() => executeMcpTool(toolName, toolArgs, user));
         responses.push({
           jsonrpc: "2.0",
           id,

@@ -8,9 +8,9 @@ import {
   checkDishSafetyForUser,
   hashCartItems,
   sanitizeUntrustedText,
-} from "../guardrails.js";
-import { store } from "../store.js";
-import type { CartItem, CityName, DietType, Dish, Restaurant, UserRecord } from "../types.js";
+} from "../guardrails.ts";
+import { store } from "../store.ts";
+import type { CartItem, CityName, DietType, Dish, Restaurant, UserRecord } from "../types.ts";
 
 export interface McpToolExecutionResult {
   ok: boolean;
